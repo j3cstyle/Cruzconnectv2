@@ -21,10 +21,18 @@ const OUT_JSON = path.join(ROOT, 'data', 'facebook.json');
 const MEDIA_DIR = path.join(ROOT, 'img', 'fb');
 const MEDIA_URL = 'img/fb';
 
-const { FB_ID, FB_TOKEN } = process.env;
+// tolerate stray whitespace/newlines/quotes pasted into the GitHub secrets
+const clean = (v) => (v || '').trim().replace(/^["']+|["']+$/g, '').trim();
+const FB_ID = clean(process.env.FB_ID);
+const FB_TOKEN = clean(process.env.FB_TOKEN);
 if (!FB_ID || !FB_TOKEN) {
   console.error('Missing FB_ID or FB_TOKEN. Add them as GitHub repository secrets.');
   process.exit(1);
+}
+
+console.log(`FB_ID length: ${FB_ID.length}, FB_TOKEN length: ${FB_TOKEN.length}, token prefix: ${FB_TOKEN.slice(0, 3)}`);
+if (FB_TOKEN.length < 100 || !FB_TOKEN.startsWith('EA')) {
+  console.warn('::warning::FB_TOKEN does not look like a Page access token (should be 150+ characters starting with "EA").');
 }
 
 const GRAPH = (process.env.GRAPH_BASE ||
