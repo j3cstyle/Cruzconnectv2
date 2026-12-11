@@ -1,0 +1,57 @@
+name: Update Facebook feed
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'     # every 15 minutes (GitHub may delay runs a few minutes)
+  workflow_dispatch:            # "Run workflow" button in the Actions tab
+  repository_dispatch:          # optional instant trigger, see SETUP.md (webhook)
+    types: [facebook-post]
+
+permissions:
+  contents: write
+  pages: write                  # only used to nudge GitHub Pages after the commit
+
+concurrency:
+  group: facebook-feed
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Fetch Facebook posts
+        run: node scripts/fetch-facebook.mjs
+        env:
+          FB_ID: ${{ secrets.FB_ID }}
+          FB_TOKEN: ${{ secrets.FB_TOKEN }}
+
+      - name: Commit changes
+        id: commit
+        run: |
+          git config user.name  "facebook-feed-bot"
+          git config user.email "facebook-feed-bot@users.noreply.github.com"
+          git add data/facebook.json img/fb
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing new from Facebook."
+          else
+            git commit -m "Update Facebook feed"
+            git pull --rebase --autostash
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Commits made with GITHUB_TOKEN don't always trigger a Pages build,
+      # so ask for one. Harmless if you host somewhere else.
+      - name: Rebuild GitHub Pages
+        if: steps.commit.outputs.changed == 'true'
+        continue-on-error: true
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds"
+        env:
+          GH_TOKEN: ${{ github.token }}
